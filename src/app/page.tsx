@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
-import { AskForm, AskFormWithIdea } from "@/components/ask-form";
+import { AskForm } from "@/components/ask-form";
 import { JsonLd } from "@/components/json-ld";
 import { MyQuestions } from "@/components/my-questions";
 import { FAQ } from "@/lib/faq";
@@ -83,9 +82,7 @@ export default function Home() {
         on your wall as they send them. Nobody signs up, and no names are attached.
       </p>
       <div className="mt-10">
-        <Suspense fallback={<AskForm />}>
-          <AskFormWithIdea />
-        </Suspense>
+        <AskForm />
       </div>
       <MyQuestions />
 

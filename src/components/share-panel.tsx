@@ -55,7 +55,8 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
     try {
       const { deleteQuestion } = await import("@/lib/whisper");
       await deleteQuestion(question.id);
-      router.push("/");
+      // Replace, so Back doesn't lead to the question that's gone.
+      router.replace("/");
     } catch (err) {
       setError(describeWriteError(err, "manage"));
       setBusy(false);
@@ -70,7 +71,11 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
       className="rounded-lg border border-blush/40 bg-dusk-soft/60 p-5 sm:p-6"
     >
       <p className="font-bold text-paper">
-        {isNew ? "Your link is ready. Share it anywhere." : "Share your link"}
+        {!question.open
+          ? "Closed. People with the link can read the answers but not add one."
+          : isNew
+            ? "Your link is ready. Share it anywhere."
+            : "Share your link"}
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <label htmlFor="share-url" className="sr-only">
@@ -94,6 +99,7 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
         </button>
       </div>
       <p aria-live="polite" className="text-sm text-haze">
+        {copied === "yes" && <span className="sr-only">Link copied.</span>}
         {copied === "manual" && "Couldn't copy automatically. The link is selected: copy it from the box."}
       </p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">

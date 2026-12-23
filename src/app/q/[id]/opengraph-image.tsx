@@ -1,4 +1,4 @@
-import { OG_SIZE, renderOgCard } from "@/lib/og";
+import { canDraw, OG_SIZE, renderOgCard } from "@/lib/og";
 import { getPublicQuestion } from "@/lib/server-question";
 
 export const alt = "A question on Whisperbox";
@@ -8,11 +8,17 @@ export const contentType = "image/png";
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const q = await getPublicQuestion(id);
-  // A question's text never changes, so its image can be cached for a week.
-  // The fallback card is cached only briefly in case the lookup failed.
+  // Cached for an hour, not longer: the image shows the question, so it has to go
+  // soon after the asker deletes it. The fallback card is cached only briefly in
+  // case the lookup failed.
+  const found = q.state === "found";
   return renderOgCard(
-    q.state === "found" ? q.text : "Ask anything. Read what people really think.",
+    !found
+      ? "Ask anything. Read what people really think."
+      : canDraw(q.text)
+        ? q.text
+        : "Someone has a question for you.", // The link's title still shows the question itself.
     "Answer anonymously. No names, no sign-up.",
-    q.state === "found" ? 604800 : 60,
+    found ? 3600 : 60,
   );
 }

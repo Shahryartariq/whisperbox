@@ -4,6 +4,15 @@ import { ImageResponse } from "next/og";
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
+/**
+ * Scripts the image renderer can't draw properly: it doesn't join letters or run
+ * right to left, so Urdu, Arabic, Hebrew, Hindi and similar come out unreadable.
+ */
+const UNDRAWABLE =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Myanmar}\p{Script=Khmer}\p{Script=Tibetan}]/u;
+
+export const canDraw = (text: string) => !UNDRAWABLE.test(text);
+
 /** The shared link-preview card: a paper slip with the question on dusk violet. */
 export async function renderOgCard(text: string, footer: string, cacheSeconds = 0) {
   const [display, hand] = await Promise.all([
@@ -37,6 +46,7 @@ export async function renderOgCard(text: string, footer: string, cacheSeconds = 
             transform: "rotate(-1.2deg)",
             fontSize: text.length > 90 ? 52 : 72,
             lineHeight: 1.05,
+            wordBreak: "break-word",
             boxShadow: "0 24px 60px rgba(0,0,0,0.45)",
           }}
         >
@@ -50,7 +60,7 @@ export async function renderOgCard(text: string, footer: string, cacheSeconds = 
       // Let the CDN keep the image instead of drawing it again for every visitor.
       headers: cacheSeconds
         ? {
-            "Cache-Control": `public, max-age=3600, s-maxage=${cacheSeconds}, stale-while-revalidate=86400`,
+            "Cache-Control": `public, max-age=${Math.min(cacheSeconds, 3600)}, s-maxage=${cacheSeconds}`,
           }
         : undefined,
       fonts: [

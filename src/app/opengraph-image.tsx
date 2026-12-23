@@ -8,5 +8,6 @@ export default function Image() {
   return renderOgCard(
     "Ask anything. Read what people really think.",
     "Anonymous answers. No app, no sign-up.",
+    86400,
   );
 }

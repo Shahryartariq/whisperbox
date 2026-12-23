@@ -54,7 +54,9 @@ export function ReplyForm({ questionId, uid }: { questionId: string; uid: string
       </label>
       <textarea
         id="answer"
+        dir="auto"
         value={text}
+        readOnly={busy}
         onChange={(e) => {
           setText(e.target.value);
           setSent(false);

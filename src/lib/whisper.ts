@@ -2,7 +2,8 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  getCountFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -16,7 +17,7 @@ import {
 } from "firebase/firestore";
 import { customAlphabet } from "nanoid";
 import { firebase } from "./firebase";
-import { ID_ALPHABET, REPLY_PAGE } from "./limits";
+import { ID_ALPHABET } from "./limits";
 
 const newId = customAlphabet(ID_ALPHABET, 8);
 
@@ -70,16 +71,30 @@ export async function addReply(uid: string, questionId: string, text: string) {
   await batch.commit();
 }
 
+/**
+ * Without a connection, Firestore reports what's in its (empty) local cache: a
+ * question that doesn't exist and a wall with no answers. That isn't an answer
+ * from the database, so it must not be shown as "deleted" or "no answers yet".
+ * includeMetadataChanges makes sure the real answer still arrives afterwards,
+ * even when it turns out to be the same.
+ */
+const CONFIRMED = { includeMetadataChanges: true };
+
 export function watchQuestion(
   id: string,
   onData: (q: Question | null) => void,
   onError: (e: FirestoreError) => void,
+  onUnreachable: () => void,
 ) {
   const { db } = firebase();
   return onSnapshot(
     doc(db, "questions", id),
+    CONFIRMED,
     (snap) => {
-      if (!snap.exists()) return onData(null);
+      if (!snap.exists()) {
+        const unconfirmed = snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
+        return unconfirmed ? onUnreachable() : onData(null);
+      }
       const d = snap.data({ serverTimestamps: "estimate" });
       onData({
         id: snap.id,
@@ -93,28 +108,44 @@ export function watchQuestion(
   );
 }
 
+/**
+ * Watches the newest `max` answers. One extra is requested, so the caller also
+ * learns whether there are older ones to show.
+ */
 export function watchReplies(
   questionId: string,
-  onData: (replies: Reply[]) => void,
+  max: number,
+  onData: (replies: Reply[], hasOlder: boolean) => void,
   onError: (e: FirestoreError) => void,
 ) {
   const { db } = firebase();
   const q = query(
     collection(db, "questions", questionId, "replies"),
     orderBy("createdAt", "desc"),
-    limit(REPLY_PAGE),
+    limit(max + 1),
   );
   return onSnapshot(
     q,
-    (snap) =>
+    CONFIRMED,
+    (snap) => {
+      if (snap.empty && snap.metadata.fromCache) return;
       onData(
-        snap.docs.map((r) => {
+        snap.docs.slice(0, max).map((r) => {
           const d = r.data({ serverTimestamps: "estimate" });
           return { id: r.id, text: d.text, createdAt: toDate(d.createdAt) };
         }),
-      ),
+        snap.docs.length > max,
+      );
+    },
     onError,
   );
+}
+
+/** How many answers a question has, without downloading them. */
+export async function countReplies(questionId: string) {
+  const { db } = firebase();
+  const snap = await getCountFromServer(collection(db, "questions", questionId, "replies"));
+  return snap.data().count;
 }
 
 /** Questions created from this browser (its anonymous account). */
@@ -154,10 +185,18 @@ export async function deleteReply(questionId: string, replyId: string) {
   await deleteDoc(doc(db, "questions", questionId, "replies", replyId));
 }
 
-/** Deletes every reply, then the question itself. */
+/**
+ * Deletes every reply, then the question itself. The question is closed first,
+ * so an answer sent meanwhile is refused instead of being left behind. Answers
+ * are read from the server, because the local cache may hold only some of them.
+ */
 export async function deleteQuestion(id: string) {
   const { db } = firebase();
-  const replies = await getDocs(collection(db, "questions", id, "replies"));
+  const replyList = collection(db, "questions", id, "replies");
+  // Fails straight away when offline, before anything has changed.
+  await getCountFromServer(replyList);
+  await updateDoc(doc(db, "questions", id), { open: false });
+  const replies = await getDocsFromServer(replyList);
   for (let i = 0; i < replies.docs.length; i += 400) {
     const batch = writeBatch(db);
     replies.docs.slice(i, i + 400).forEach((r) => batch.delete(r.ref));

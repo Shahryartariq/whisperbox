@@ -30,7 +30,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Rate limits:</strong> for each browser, the time of its last question and last
-          answer, to stop spam. This record doesn&apos;t say which question or answer it belongs to.
+          answer, to stop spam. Other visitors, including the person who asked, can&apos;t read this
+          record. It doesn&apos;t say which question or answer it belongs to, but the time is exact,
+          so whoever runs the database could match it to that browser&apos;s latest answer.
         </li>
       </ul>
 
@@ -60,7 +62,9 @@ export default function PrivacyPage() {
       <h2>Deleting data</h2>
       <p>
         From the browser that asked a question, you can delete any answer or delete the question,
-        which removes every answer with it. Deleted data is removed from the database right away.
+        which removes every answer with it. Deleted data is removed from the database right away. The
+        link-preview image of a deleted question can stay cached for up to an hour, and apps such as
+        WhatsApp keep their own copy of a preview in chats where the link was shared.
       </p>
 
       <h2>Contact</h2>

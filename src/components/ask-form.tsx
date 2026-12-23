@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { markSent, useCooldown } from "@/lib/cooldown";
 import { describeWriteError, wasRefused } from "@/lib/errors";
 import { HOME_IDEAS } from "@/lib/ideas";
@@ -10,23 +10,41 @@ import { QUESTION_COOLDOWN_SECONDS, QUESTION_MAX, QUESTION_MIN } from "@/lib/lim
 import { useAnonUser } from "@/lib/use-anon-user";
 
 /**
- * Reads ?q= (set by "Ask this" on /ideas) and remounts the form when it changes,
- * so the idea lands in the box even if this page was kept alive in the background.
+ * Reads ?q= (set by "Ask this" on /ideas) and hands it to the form. It's a
+ * separate component because useSearchParams needs a Suspense boundary: if the
+ * form itself sat inside one, it would be swapped out while the page loads and
+ * anything typed by then would be lost.
  */
-export function AskFormWithIdea() {
+function IdeaFromUrl({ onIdea }: { onIdea: (idea: string) => void }) {
   const idea = (useSearchParams().get("q") ?? "").slice(0, QUESTION_MAX);
-  return <AskForm key={idea} initialText={idea} />;
+  // Effects run again when Next.js shows a page it kept alive. Apply each idea
+  // once, so coming back doesn't overwrite edits.
+  const applied = useRef("");
+  useEffect(() => {
+    if (!idea || applied.current === idea) return;
+    applied.current = idea;
+    onIdea(idea);
+  }, [idea, onIdea]);
+  return null;
 }
 
-export function AskForm({ initialText = "" }: { initialText?: string }) {
+export function AskForm() {
   const router = useRouter();
   const { user, error: authError } = useAnonUser();
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One second more than the server's limit, to allow for clock differences.
   const wait = useCooldown("question", QUESTION_COOLDOWN_SECONDS + 1);
+
+  // On a slow connection people start typing before this component is running.
+  // Their text stays on screen but isn't in the state yet, so pick it up.
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const typed = box.current?.value;
+    if (typed) setText(typed);
+  }, []);
 
   const trimmed = text.trim();
   const tooShort = trimmed.length > 0 && trimmed.length < QUESTION_MIN;
@@ -66,13 +84,19 @@ export function AskForm({ initialText = "" }: { initialText?: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
+      <Suspense fallback={null}>
+        <IdeaFromUrl onIdea={setText} />
+      </Suspense>
       <label htmlFor="question" className="sr-only">
         Your question
       </label>
       <div className="slip rounded-sm bg-paper px-6 pb-4 pt-6 text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] [--tilt:-0.6deg]">
         <textarea
           id="question"
+          ref={box}
+          dir="auto"
           value={text}
+          readOnly={busy}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
@@ -88,12 +112,13 @@ export function AskForm({ initialText = "" }: { initialText?: string }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2" aria-label="Question ideas">
+      <div role="group" className="flex flex-wrap gap-2" aria-label="Question ideas">
         {HOME_IDEAS.map((idea) => (
           <button
             key={idea}
             type="button"
             onClick={() => setText(idea)}
+            disabled={busy}
             className="rounded-full border border-haze/40 px-3.5 py-1.5 text-sm text-haze transition-colors hover:border-blush hover:text-paper"
           >
             {idea}
