@@ -92,13 +92,13 @@ test("without a connection to the database, a question isn't called deleted", as
 });
 
 test("long words, line breaks and Urdu display properly on a phone", async ({ browser, request }) => {
-  await addQuestion(request, "wide2345", `First line\nSecond line ${"w".repeat(80)}`);
+  await addQuestion(request, "wayd2345", `First line\nSecond line ${"w".repeat(80)}`);
   await addQuestion(request, "urdu2345", "آپ میرے بارے میں کیا سوچتے ہیں؟");
   const ctx = await browser.newContext({ viewport: { width: 320, height: 640 } });
   const page = await ctx.newPage();
   const heading = page.getByRole("heading", { level: 1 });
 
-  await page.goto("/q/wide2345");
+  await page.goto("/q/wayd2345");
   await expect(page.getByLabel("Your answer")).toBeVisible();
   expect(await heading.innerText()).toContain("First line\nSecond line");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -143,9 +143,11 @@ test("a busy wall shows older answers, and deleting the question removes all of 
   const left = await request.get(`${EMULATOR}/${DOCS}/questions/${id}/replies`, { headers: ADMIN });
   expect((await left.json()).documents ?? []).toEqual([]);
 
-  // Back doesn't lead to the question that's gone.
+  // Back doesn't lead to the question that's gone. (Next.js keeps earlier pages
+  // in the document but hidden, so check what's visible.)
   await page.goBack();
-  await expect(page.getByText("This question was deleted.")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Ask anything/);
 });
 
 test("a closed question without answers doesn't invite new ones", async ({ page, browser }) => {
