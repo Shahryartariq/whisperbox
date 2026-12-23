@@ -120,7 +120,7 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
         {repliesLoaded && question && !open && ". Closed to new answers."}
       </p>
 
-      <div className={deciding ? "mt-8 min-h-44" : "mt-8"}>
+      <div className={deciding && !unreachable ? "mt-8 min-h-44" : "mt-8"}>
         {deciding ? null : isOwner && question ? (
           <SharePanel question={question} isNew={isNew} />
         ) : !open ? (

@@ -58,14 +58,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-5 gap-y-2 px-5 pt-6">
+        <header className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-6">
           <Link
             href="/"
             className="text-xl font-extrabold tracking-tight text-paper [font-variation-settings:'wdth'_80]"
           >
             whisperbox
           </Link>
-          <nav aria-label="Main" className="flex gap-5 whitespace-nowrap text-sm text-haze">
+          <nav aria-label="Main" className="flex gap-4 whitespace-nowrap text-sm text-haze sm:gap-5">
             <Link href="/ideas" className="underline-offset-4 hover:text-paper hover:underline">
               Question ideas
             </Link>
