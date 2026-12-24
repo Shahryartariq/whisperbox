@@ -24,7 +24,7 @@
 - The header fits on very narrow phones.
 
 ### Accessibility
-- The question box shows when it has keyboard focus.
+- The outline that marks keyboard focus is easy to see on light paper too.
 - Deleting a question or an answer keeps the keyboard focus in place, and Escape cancels.
 - Screen readers announce new answers, and no longer read the character count on every keystroke.
 - Placeholders, small notes and the border of the answer box have more contrast.
@@ -41,6 +41,7 @@
 - A wall loads 60 answers at first instead of 300, which saves up to 240 database reads per visit.
 - The home page no longer downloads the database code for people who haven't asked anything.
 - A new answer no longer renders the whole wall again.
+- A question page no longer jumps while its answers load.
 - The site's own preview image is cached instead of being redrawn on every request.
 
 ## 1.0.0 (2026-11-13)

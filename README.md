@@ -52,7 +52,7 @@ All the rules live in [`firestore.rules`](firestore.rules) and are covered by [t
 - **Error handling:** friendly error and not-found pages, messages that say what went wrong (too fast, offline, service busy), countdowns for the rate limits, and sends that wait for the connection to return.
 - **Analytics:** Vercel Web Analytics, which uses no cookies.
 - **Performance:** fonts self-hosted through `next/font` (headline font preloaded), Firebase loaded on demand after first paint, server functions in Mumbai next to the database.
-- **Lighthouse (mobile, local production build):** Performance 93–99, Accessibility 100, Best Practices 96, SEO 100.
+- **Lighthouse (mobile, local production build):** Performance 100, Accessibility 100, Best Practices 96, SEO 100 for the home page. A question page with 300 answers gets 58 for performance, because it needs the database code before it can show them.
 - **CI:** dependency audit, lint, typecheck, build, security-rules tests and end-to-end tests on every push. Releases are published with the **Release** workflow (Actions tab), which tags the version in `package.json` and uses its notes from the changelog.
 - **Security policy:** see [SECURITY.md](SECURITY.md).
 - Optional env vars: `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` for Search Console and Bing Webmaster Tools.
