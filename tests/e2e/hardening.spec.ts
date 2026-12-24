@@ -181,9 +181,10 @@ test("code in an answer is shown as text", async ({ page, request }) => {
 test("keyboard: the question box shows its focus, and deleting never loses it", async ({ page, request }) => {
   await page.goto("/");
   await questionBox(page).focus();
-  const slip = page.locator(".slip").filter({ has: questionBox(page) });
-  await expect(slip).toHaveCSS("outline-style", "solid");
-  await expect(slip).toHaveCSS("outline-width", "3px");
+  await expect(questionBox(page)).toHaveCSS("outline-style", "solid");
+  // Dark on the light paper. The pink used elsewhere is hard to see there.
+  const ink = await page.locator(".slip").first().evaluate((slip) => getComputedStyle(slip).color);
+  await expect(questionBox(page)).toHaveCSS("outline-color", ink);
 
   const { id } = await ask(page, "Can you use this without a mouse?");
   await addAnswers(request, id, 2);

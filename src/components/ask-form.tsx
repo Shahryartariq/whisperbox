@@ -87,7 +87,7 @@ export function AskForm() {
       <label htmlFor="question" className="sr-only">
         Your question
       </label>
-      <div className="slip rounded-sm bg-paper px-6 pb-4 pt-6 text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] outline-offset-4 outline-blush [--tilt:-0.6deg] has-[:focus-visible]:outline-3">
+      <div className="slip rounded-sm bg-paper px-6 pb-4 pt-6 text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] [--tilt:-0.6deg]">
         <textarea
           id="question"
           ref={box}
@@ -102,7 +102,7 @@ export function AskForm() {
           rows={3}
           placeholder="Who loves me?"
           aria-describedby="question-count"
-          className="w-full resize-none bg-transparent text-3xl font-bold leading-tight tracking-tight text-ink placeholder:font-medium placeholder:text-ink/65 focus:outline-none sm:text-4xl"
+          className="w-full resize-none bg-transparent text-3xl font-bold leading-tight tracking-tight text-ink placeholder:font-medium placeholder:text-ink/65 sm:text-4xl"
         />
         <CharCount
           id="question-count"

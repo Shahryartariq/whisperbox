@@ -98,7 +98,7 @@ export function Wall({
   }
 
   return (
-    <div ref={box} tabIndex={-1} className="focus:outline-none">
+    <div ref={box} tabIndex={-1} className="outline-none!">
       {deleteError && (
         <p role="alert" className="mb-4 text-sm text-blush">
           The answer wasn&apos;t deleted. {deleteError}
