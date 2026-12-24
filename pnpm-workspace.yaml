@@ -5,3 +5,6 @@ ignoredBuiltDependencies:
 # Security: firebase pulls in an old @grpc/grpc-js (GHSA-f596-whhp-79r4).
 overrides:
   "@grpc/grpc-js": ">=1.13.6"
+  # Development only: firebase-tools asks for versions with known vulnerabilities.
+  "tar@7": "^8.0.2"
+  "hono@4": "^4.13.26"
