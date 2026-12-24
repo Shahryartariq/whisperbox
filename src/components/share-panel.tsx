@@ -17,7 +17,8 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
   );
   const url = origin ? `${origin}/q/${question.id}` : "";
   const [copied, setCopied] = useState<"no" | "yes" | "manual">("no");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // Each step replaces the button that was just pressed, so the next one takes the focus.
+  const [deleting, setDeleting] = useState<"idle" | "asking" | "cancelled">("idle");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const urlBox = useRef<HTMLInputElement>(null);
@@ -131,8 +132,15 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
         >
           {question.open ? "Stop taking answers" : "Start taking answers again"}
         </button>
-        {confirmDelete ? (
-          <span className="flex items-center gap-3">
+        {deleting === "asking" ? (
+          <span
+            role="group"
+            aria-label="Delete this question and every answer?"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !busy) setDeleting("cancelled");
+            }}
+            className="flex flex-wrap items-center gap-x-3 gap-y-2"
+          >
             <span className="text-paper">Delete this question and every answer?</span>
             <button
               type="button"
@@ -144,8 +152,10 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
             </button>
             <button
               type="button"
-              onClick={() => setConfirmDelete(false)}
-              className="text-haze hover:text-paper"
+              autoFocus
+              onClick={() => setDeleting("cancelled")}
+              disabled={busy}
+              className="text-haze hover:text-paper disabled:opacity-50"
             >
               Cancel
             </button>
@@ -153,14 +163,15 @@ export function SharePanel({ question, isNew }: { question: Question; isNew: boo
         ) : (
           <button
             type="button"
-            onClick={() => setConfirmDelete(true)}
+            autoFocus={deleting === "cancelled"}
+            onClick={() => setDeleting("asking")}
             className="font-semibold text-haze hover:text-blush"
           >
             Delete question
           </button>
         )}
       </div>
-      <p className="mt-3 text-xs text-haze/80">
+      <p className="mt-3 text-xs text-haze">
         Only this browser can manage this question. Bookmark this page to come back to it.
       </p>
       {error && (
