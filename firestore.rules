@@ -134,6 +134,12 @@ service cloud.firestore {
         );
     }
 
+    // The app reads this to learn that these rules are the published ones: the
+    // version before them refuses it. Nothing is stored here.
+    match /meta/rules {
+      allow get: if true;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

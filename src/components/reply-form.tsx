@@ -6,8 +6,9 @@ import { markSent, useCooldown } from "@/lib/cooldown";
 import { describeWriteError, wasRefused } from "@/lib/errors";
 import { REPLY_COOLDOWN_SECONDS, REPLY_MAX } from "@/lib/limits";
 import { sendable } from "@/lib/text";
-import { prepareToSend, signInToSend } from "@/lib/use-anon-user";
+import { prepareToSend, signIn } from "@/lib/use-anon-user";
 import { useSending } from "@/lib/use-sending";
+import { whenOnline } from "@/lib/when-online";
 import { CharCount } from "./char-count";
 
 export function ReplyForm({ questionId }: { questionId: string }) {
@@ -33,7 +34,7 @@ export function ReplyForm({ questionId }: { questionId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const [user, { addReply }] = await Promise.all([signInToSend(), import("@/lib/whisper")]);
+      const [user, { addReply }] = await Promise.all([whenOnline(signIn), import("@/lib/whisper")]);
       await addReply(user.uid, questionId, trimmed);
       markSent("reply");
       setText("");

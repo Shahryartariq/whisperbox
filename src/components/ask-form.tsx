@@ -8,8 +8,9 @@ import { describeWriteError, wasRefused } from "@/lib/errors";
 import { HOME_IDEAS } from "@/lib/ideas";
 import { QUESTION_COOLDOWN_SECONDS, QUESTION_MAX, QUESTION_MIN } from "@/lib/limits";
 import { sendable } from "@/lib/text";
-import { prepareToSend, signInToSend } from "@/lib/use-anon-user";
+import { prepareToSend, signIn } from "@/lib/use-anon-user";
 import { useSending } from "@/lib/use-sending";
+import { whenOnline } from "@/lib/when-online";
 import { CharCount } from "./char-count";
 
 /**
@@ -64,7 +65,7 @@ export function AskForm() {
     setBusy(true);
     setError(null);
     try {
-      const [user, { createQuestion }] = await Promise.all([signInToSend(), import("@/lib/whisper")]);
+      const [user, { createQuestion }] = await Promise.all([whenOnline(signIn), import("@/lib/whisper")]);
       const id = await createQuestion(user.uid, trimmed);
       markSent("question");
       // Next.js keeps this page's state when you come back to it, so reset the

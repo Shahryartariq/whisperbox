@@ -13,7 +13,7 @@ let signingIn: Promise<User> | null = null;
  * Call it when somebody starts writing, not when a page opens: people who only
  * read don't need an account, and Firebase limits how many one network can create.
  */
-export function signIn(): Promise<User> {
+export function signIn() {
   signingIn ??= (async () => {
     const [{ firebase }, { signInAnonymously }] = await Promise.all([
       import("./firebase"),
@@ -28,22 +28,10 @@ export function signIn(): Promise<User> {
   return signingIn;
 }
 
-/** Like signIn, but without a connection it waits for one, the way Firestore's writes do. */
-export async function signInToSend(): Promise<User> {
-  for (;;) {
-    try {
-      return await signIn();
-    } catch (e) {
-      if (navigator.onLine) throw e;
-      await new Promise((r) => window.addEventListener("online", r, { once: true }));
-    }
-  }
-}
-
 /** Gets a head start on what sending needs. Sending itself reports any failure. */
 export function prepareToSend() {
   signIn().catch(() => {});
-  import("./whisper").catch(() => {});
+  import("./whisper").then((w) => w.rulesWantNames()).catch(() => {});
 }
 
 /**

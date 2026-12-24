@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getCountFromServer,
+  getDocFromServer,
   getDocsFromServer,
   limit,
   onSnapshot,
@@ -22,6 +23,7 @@ import { wasRefused } from "./errors";
 import { firestore } from "./firestore";
 import { ID_ALPHABET } from "./limits";
 import { tidy } from "./text";
+import { whenOnline } from "./when-online";
 
 const newId = customAlphabet(ID_ALPHABET, 8);
 
@@ -55,18 +57,36 @@ function toQuestion(snap: DocumentSnapshot): Question {
   };
 }
 
+let wantNames: Promise<boolean> | null = null;
+
 /**
  * The rules in this repository want each write to name the question or answer it
  * adds. Rules are published by hand, separately from the app, and the ones before
- * that refuse the extra field. So if a write is refused, try it once without.
- * TODO: remove the second attempt once the new rules are live (see AUDIT.md, S1).
+ * refuse the extra field, so ask which are live. Only the new ones allow this read.
+ * (Sending the new format and falling back when it's refused isn't an option: after
+ * a refused write, Firestore can take many seconds to send the next one.)
+ * TODO: remove this, and /meta in the rules, once the new rules are live (AUDIT.md, S1).
  */
+export function rulesWantNames() {
+  wantNames ??= getDocFromServer(doc(firestore(), "meta", "rules")).then(
+    () => true,
+    (e) => {
+      if (wasRefused(e)) return false;
+      wantNames = null;
+      throw e;
+    },
+  );
+  return wantNames;
+}
+
 async function commitNamed(build: (named: boolean) => WriteBatch) {
+  const named = await whenOnline(rulesWantNames);
   try {
-    await build(true).commit();
+    await build(named).commit();
   } catch (e) {
-    if (!wasRefused(e)) throw e;
-    await build(false).commit();
+    // The new rules may have been published while this page was open. Ask again next time.
+    if (!named && wasRefused(e)) wantNames = null;
+    throw e;
   }
 }
 

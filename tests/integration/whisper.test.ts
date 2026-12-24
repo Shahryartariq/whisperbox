@@ -2,9 +2,9 @@
 // and the security rules. Runs with the rules tests: pnpm test:rules
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, setDoc, type Firestore } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, writeBatch, type Firestore } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import * as whisper from "../../src/lib/whisper";
+import type { Question } from "../../src/lib/whisper";
 
 const current = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("../../src/lib/firestore", () => ({ firestore: () => current.db }));
@@ -16,8 +16,12 @@ describe.each([
   ["the rules before them", "tests/integration/earlier.rules", "demo-whisperbox-earlier"],
 ])("with %s", (_, file, projectId) => {
   let env: RulesTestEnvironment;
+  let whisper: typeof import("../../src/lib/whisper");
 
   beforeAll(async () => {
+    // A fresh copy, because the app remembers which rules it found.
+    vi.resetModules();
+    whisper = await import("../../src/lib/whisper");
     env = await initializeTestEnvironment({
       projectId,
       firestore: { rules: readFileSync(file, "utf8"), host: "127.0.0.1", port: 8080 },
@@ -60,12 +64,16 @@ describe.each([
     await as("friend", () => whisper.addReply("friend", id, "You\n\n\n\n\nyes"));
 
     const question = await as("friend", () =>
-      first<whisper.Question | null>((ok, bad) => whisper.watchQuestion(id, ok, bad, () => {}), (q) => !!q),
+      first<Question | null>((ok, bad) => whisper.watchQuestion(id, ok, bad, () => {}), (q) => !!q),
     );
     expect(question).toMatchObject({ id, text: "Who?\n\nMe", ownerUid: "asker", open: true });
     const [answer] = await answersTo(id);
     expect(answer.text).toBe("You\n\nyes");
     expect(Object.keys(answer).sort()).toEqual(["createdAt", "text"]);
+  });
+
+  it("knows which rules are published", async () => {
+    expect(await as("asker", () => whisper.rulesWantNames())).toBe(file === "firestore.rules");
   });
 
   it("refuses a second answer straight away and saves nothing", async () => {
@@ -96,13 +104,13 @@ describe.each([
 
   it("only the asker can close or delete, and deleting leaves nothing behind", async () => {
     const id = await as("asker", () => whisper.createQuestion("asker", "Mine?"));
-    await admin((db) =>
-      Promise.all(
-        Array.from({ length: 450 }, (_, i) =>
-          setDoc(doc(db, "questions", id, "replies", `r${i}`), { text: `${i}`, createdAt: new Date(i) }),
-        ),
-      ),
-    );
+    // More than the 400 answers that go into one batch.
+    await admin(async (db) => {
+      const batch = writeBatch(db);
+      for (let i = 0; i < 450; i++)
+        batch.set(doc(db, "questions", id, "replies", `r${i}`), { text: `${i}`, createdAt: new Date(i) });
+      await batch.commit();
+    });
     await expect(as("friend", () => whisper.setQuestionOpen(id, false))).rejects.toThrow();
     await expect(as("friend", () => whisper.deleteReply(id, "r1"))).rejects.toThrow();
     await expect(as("friend", () => whisper.deleteQuestion(id))).rejects.toThrow();
@@ -141,8 +149,28 @@ describe.each([
       await q("cccc2222", "someone", 3000);
     });
     const mine = await as("asker", () =>
-      first<whisper.Question[]>((ok, bad) => whisper.watchMyQuestions("asker", ok, bad), (qs) => qs.length > 0),
+      first<Question[]>((ok, bad) => whisper.watchMyQuestions("asker", ok, bad), (qs) => qs.length > 0),
     );
     expect(mine.map((q) => q.id)).toEqual(["bbbb2222", "aaaa2222"]);
   });
+});
+
+it("a page that stays open while the new rules are published can send again on the next try", async () => {
+  vi.resetModules();
+  const whisper = await import("../../src/lib/whisper");
+  const start = (file: string) =>
+    initializeTestEnvironment({
+      projectId: "demo-whisperbox-switch",
+      firestore: { rules: readFileSync(file, "utf8"), host: "127.0.0.1", port: 8080 },
+    });
+  const before = await start("tests/integration/earlier.rules");
+  current.db = before.authenticatedContext("early").firestore();
+  await whisper.createQuestion("early", "Before?");
+
+  const after = await start("firestore.rules");
+  current.db = after.authenticatedContext("late").firestore();
+  await expect(whisper.createQuestion("late", "During?")).rejects.toMatchObject({ code: "permission-denied" });
+  await expect(whisper.createQuestion("late", "After?")).resolves.toHaveLength(8);
+  await after.clearFirestore();
+  await Promise.all([before.cleanup(), after.cleanup()]);
 });

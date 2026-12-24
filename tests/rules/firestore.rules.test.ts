@@ -298,6 +298,12 @@ describe("replies", () => {
   });
 });
 
+it("the app can ask whether these rules are published, and not write there", async () => {
+  await assertSucceeds(getDoc(doc(anon(), "meta", "rules")));
+  await assertFails(setDoc(doc(db("alice"), "meta", "rules"), { a: 1 }));
+  await assertFails(getDoc(doc(anon(), "meta", "other")));
+});
+
 it("nothing else in the database can be read or written", async () => {
   await assertFails(getDoc(doc(db("alice"), "secrets", "x")));
   await assertFails(setDoc(doc(db("alice"), "secrets", "x"), { a: 1 }));
