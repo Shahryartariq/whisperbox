@@ -238,6 +238,8 @@ test("the button that deletes an answer is big enough and doesn't cover the text
   await page.setViewportSize({ width: 320, height: 640 });
   const { id } = await ask(page, "Room for the button?");
   await addAnswers(request, id, 1);
+  // Each slip has its own small tilt, and the box around tilted text is wider than the text.
+  await page.addStyleTag({ content: ".slip { transform: none !important; animation: none !important; }" });
   const button = (await page.getByRole("button", { name: "Delete this answer" }).boundingBox())!;
   const text = (await page.getByText("Seeded answer 1.").boundingBox())!;
   expect(button.width).toBeGreaterThanOrEqual(24);
