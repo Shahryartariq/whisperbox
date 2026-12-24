@@ -3,67 +3,78 @@
 import type { User } from "firebase/auth";
 import { useEffect, useState } from "react";
 
-const CONNECT_ERROR =
-  "Couldn't connect. Check your internet connection. We'll try again when you're back online.";
-
 // One sign-in at a time for the whole page. Several components use this hook;
-// without this, each would create its own anonymous account and the browser's
+// without this, each could create its own anonymous account and the browser's
 // ID could change mid-visit.
-let signingIn: Promise<unknown> | null = null;
+let signingIn: Promise<User> | null = null;
 
 /**
- * Signs the browser in anonymously in the background. Nobody types anything;
- * the account only lets this browser manage the questions it created.
+ * Returns this browser's anonymous account, creating it if there is none yet.
+ * Call it when somebody starts writing, not when a page opens: people who only
+ * read don't need an account, and Firebase limits how many one network can create.
+ */
+export function signIn(): Promise<User> {
+  signingIn ??= (async () => {
+    const [{ firebase }, { signInAnonymously }] = await Promise.all([
+      import("./firebase"),
+      import("firebase/auth"),
+    ]);
+    const { auth } = firebase();
+    await auth.authStateReady();
+    return auth.currentUser ?? (await signInAnonymously(auth)).user;
+  })().finally(() => {
+    signingIn = null;
+  });
+  return signingIn;
+}
+
+/** Like signIn, but without a connection it waits for one, the way Firestore's writes do. */
+export async function signInToSend(): Promise<User> {
+  for (;;) {
+    try {
+      return await signIn();
+    } catch (e) {
+      if (navigator.onLine) throw e;
+      await new Promise((r) => window.addEventListener("online", r, { once: true }));
+    }
+  }
+}
+
+/** Gets a head start on what sending needs. Sending itself reports any failure. */
+export function prepareToSend() {
+  signIn().catch(() => {});
+  import("./whisper").catch(() => {});
+}
+
+/**
+ * The anonymous account this browser already has, if any. `ready` turns true once
+ * that's known. Only a browser that wrote something before has one, so without an
+ * account it can't be the asker of any question.
  * Firebase is loaded on demand so it doesn't slow down the first paint.
  */
 export function useAnonUser() {
   const [user, setUser] = useState<User | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let stop = () => {};
-    let retry = () => {};
-    const onOnline = () => retry();
-
     (async () => {
-      const [{ firebase }, { onAuthStateChanged, signInAnonymously }] = await Promise.all([
+      const [{ firebase }, { onAuthStateChanged }] = await Promise.all([
         import("./firebase"),
         import("firebase/auth"),
       ]);
       if (cancelled) return;
-      const { auth } = firebase();
-
-      const signIn = () => {
-        signingIn ??= signInAnonymously(auth).finally(() => {
-          signingIn = null;
-        });
-        signingIn.then(
-          () => !cancelled && setError(null),
-          () => !cancelled && setError(CONNECT_ERROR),
-        );
-      };
-      retry = () => {
-        if (!auth.currentUser) signIn();
-      };
-
-      stop = onAuthStateChanged(auth, (u) => {
-        if (u) {
-          setUser(u);
-          setError(null);
-        } else {
-          signIn();
-        }
+      stop = onAuthStateChanged(firebase().auth, (u) => {
+        setUser(u);
+        setReady(true);
       });
-    })().catch(() => !cancelled && setError(CONNECT_ERROR));
-
-    window.addEventListener("online", onOnline);
+    })().catch(() => !cancelled && setReady(true));
     return () => {
       cancelled = true;
       stop();
-      window.removeEventListener("online", onOnline);
     };
   }, []);
 
-  return { user, error };
+  return { user, ready };
 }

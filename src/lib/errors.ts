@@ -3,7 +3,7 @@ import { QUESTION_COOLDOWN_SECONDS, REPLY_COOLDOWN_SECONDS } from "./limits";
 const codeOf = (e: unknown) =>
   typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
 
-/** Turns a failed Firestore write into a message that says what actually happened. */
+/** Turns a failed write (or the sign-in before it) into a message that says what actually happened. */
 export function describeWriteError(e: unknown, kind: "question" | "reply" | "manage"): string {
   const code = codeOf(e);
   if (code === "permission-denied") {
@@ -15,10 +15,14 @@ export function describeWriteError(e: unknown, kind: "question" | "reply" | "man
   }
   if (code === "resource-exhausted")
     return "Whisperbox is very busy right now. Try again in a few minutes.";
-  if (code === "unavailable" || code === "deadline-exceeded" || code === "cancelled")
+  // Firebase caps new anonymous accounts per network per hour, which a school or
+  // hostel Wi-Fi can reach. The person's own connection is fine.
+  if (code === "auth/too-many-requests")
+    return "Too many people on your network are using Whisperbox right now. Try mobile data, or try again in an hour.";
+  if (["unavailable", "deadline-exceeded", "cancelled", "auth/network-request-failed"].includes(code))
     return "No connection. Check your internet and try again.";
   if (code === "not-found") return "This question no longer exists.";
-  return "That didn't work. Try again.";
+  return "That didn't work. Try again, and reload the page if it keeps happening.";
 }
 
 /** Message for a failed live listener (question or answers). */

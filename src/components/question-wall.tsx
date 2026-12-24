@@ -15,7 +15,7 @@ import { SharePanel } from "./share-panel";
 import { Wall } from "./wall";
 
 export function QuestionWall({ id, initialText }: { id: string; initialText: string }) {
-  const { user, error: authError } = useAnonUser();
+  const { user, ready } = useAnonUser();
   // Read ?new=1 once, then drop it from the address bar so a copied URL is clean.
   const params = useSearchParams();
   const [isNew] = useState(() => params.get("new") === "1");
@@ -28,6 +28,8 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
   const [replies, setReplies] = useState<Reply[]>([]);
   const [repliesLoaded, setRepliesLoaded] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
+  // How many answers there are in all, when that's more than were loaded.
+  const [total, setTotal] = useState<number | null>(null);
   // How many answers to load, and whether a bigger batch is on its way.
   const [max, setMax] = useState(REPLY_PAGE);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -85,6 +87,26 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
     };
   }, [id, max]);
 
+  // Counting costs one read per thousand answers. It waits a moment, so a burst
+  // of answers is counted once.
+  useEffect(() => {
+    if (!hasOlder) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const { countReplies } = await import("@/lib/whisper");
+        const n = await countReplies(id);
+        if (!cancelled) setTotal(n);
+      } catch {
+        // "60+ answers" is still right.
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [id, hasOlder, replies]);
+
   // The server couldn't look the question up, and it turns out there isn't one.
   if (question === null && !initialText) return <NoQuestion />;
 
@@ -103,9 +125,11 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
   const isOwner = !!user && !!question && question.ownerUid === user.uid;
   const open = question?.open ?? true;
   const count = replies.length;
+  const countLabel =
+    hasOlder && total !== null && total > count ? answersLabel(total) : answersLabel(count, hasOlder);
   // Until we know both the question and who this browser is, we can't tell the
   // asker from a visitor, so show neither the share panel nor the answer box.
-  const deciding = !question || (!user && !authError);
+  const deciding = !question || !ready;
 
   return (
     <article>
@@ -115,8 +139,8 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
       >
         {question?.text ?? (initialText || "Loading question…")}
       </h1>
-      <p className="mt-3 text-haze">
-        {repliesLoaded ? answersLabel(count, hasOlder) : " "}
+      <p role="status" className="mt-3 text-haze">
+        {repliesLoaded ? countLabel : " "}
         {repliesLoaded && question && !open && ". Closed to new answers."}
       </p>
 
@@ -130,9 +154,9 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
               Ask your own
             </Link>
           </p>
-        ) : user ? (
-          <ReplyForm questionId={id} uid={user.uid} />
-        ) : null}
+        ) : (
+          <ReplyForm questionId={id} />
+        )}
       </div>
 
       {unreachable && question === undefined && !error && (
@@ -141,9 +165,9 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
           appear here as soon as you&apos;re back online.
         </p>
       )}
-      {(error || authError) && (
+      {error && (
         <p role="alert" className="mt-4 text-sm text-blush">
-          {error ?? `${authError} You can still read the answers.`}
+          {error}
         </p>
       )}
 
@@ -154,7 +178,8 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
             type="button"
             onClick={() => {
               setLoadingOlder(true);
-              setMax(max + REPLY_PAGE);
+              // Every step loads the wall again from the top, so take growing steps.
+              setMax(max * 3);
             }}
             disabled={loadingOlder}
             className="mt-2 rounded-full border border-haze/40 px-5 py-2.5 font-semibold text-paper hover:border-blush disabled:opacity-50"

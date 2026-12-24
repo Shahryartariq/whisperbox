@@ -7,7 +7,10 @@ import { markSent, useCooldown } from "@/lib/cooldown";
 import { describeWriteError, wasRefused } from "@/lib/errors";
 import { HOME_IDEAS } from "@/lib/ideas";
 import { QUESTION_COOLDOWN_SECONDS, QUESTION_MAX, QUESTION_MIN } from "@/lib/limits";
-import { useAnonUser } from "@/lib/use-anon-user";
+import { sendable } from "@/lib/text";
+import { prepareToSend, signInToSend } from "@/lib/use-anon-user";
+import { useSending } from "@/lib/use-sending";
+import { CharCount } from "./char-count";
 
 /**
  * Reads ?q= (set by "Ask this" on /ideas) and hands it to the form. It's a
@@ -30,10 +33,9 @@ function IdeaFromUrl({ onIdea }: { onIdea: (idea: string) => void }) {
 
 export function AskForm() {
   const router = useRouter();
-  const { user, error: authError } = useAnonUser();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false);
+  const slow = useSending(busy);
   const [error, setError] = useState<string | null>(null);
   // One second more than the server's limit, to allow for clock differences.
   const wait = useCooldown("question", QUESTION_COOLDOWN_SECONDS + 1);
@@ -46,28 +48,23 @@ export function AskForm() {
     if (typed) setText(typed);
   }, []);
 
-  const trimmed = text.trim();
-  const tooShort = trimmed.length > 0 && trimmed.length < QUESTION_MIN;
+  const trimmed = sendable(text);
+  const tooShort = text.length > 0 && trimmed.length < QUESTION_MIN;
   const canSubmit =
-    !!user && trimmed.length >= QUESTION_MIN && trimmed.length <= QUESTION_MAX && !busy && wait === 0;
+    trimmed.length >= QUESTION_MIN && trimmed.length <= QUESTION_MAX && !busy && wait === 0;
 
-  // Offline, Firestore keeps the question queued instead of failing, so say why it's taking long.
+  const writing = trimmed.length > 0;
   useEffect(() => {
-    if (!busy) return;
-    const t = setTimeout(() => setSlow(true), 6000);
-    return () => {
-      clearTimeout(t);
-      setSlow(false);
-    };
-  }, [busy]);
+    if (writing) prepareToSend();
+  }, [writing]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || !canSubmit) return;
+    if (!canSubmit) return;
     setBusy(true);
     setError(null);
     try {
-      const { createQuestion } = await import("@/lib/whisper");
+      const [user, { createQuestion }] = await Promise.all([signInToSend(), import("@/lib/whisper")]);
       const id = await createQuestion(user.uid, trimmed);
       markSent("question");
       // Next.js keeps this page's state when you come back to it, so reset the
@@ -90,7 +87,7 @@ export function AskForm() {
       <label htmlFor="question" className="sr-only">
         Your question
       </label>
-      <div className="slip rounded-sm bg-paper px-6 pb-4 pt-6 text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] [--tilt:-0.6deg]">
+      <div className="slip rounded-sm bg-paper px-6 pb-4 pt-6 text-ink shadow-[0_18px_40px_-18px_rgb(0_0_0/0.7)] outline-offset-4 outline-blush [--tilt:-0.6deg] has-[:focus-visible]:outline-3">
         <textarea
           id="question"
           ref={box}
@@ -104,12 +101,16 @@ export function AskForm() {
           maxLength={QUESTION_MAX}
           rows={3}
           placeholder="Who loves me?"
-          className="w-full resize-none bg-transparent text-3xl font-bold leading-tight tracking-tight text-ink placeholder:text-ink/30 focus:outline-none sm:text-4xl"
+          aria-describedby="question-count"
+          className="w-full resize-none bg-transparent text-3xl font-bold leading-tight tracking-tight text-ink placeholder:font-medium placeholder:text-ink/65 focus:outline-none sm:text-4xl"
         />
-        <p className="mt-2 text-right text-sm text-ink/70" aria-live="polite">
-          {tooShort ? `Write at least ${QUESTION_MIN} characters. ` : ""}
-          {trimmed.length}/{QUESTION_MAX}
-        </p>
+        <CharCount
+          id="question-count"
+          length={trimmed.length}
+          max={QUESTION_MAX}
+          hint={tooShort ? `Write at least ${QUESTION_MIN} characters.` : undefined}
+          className="mt-2 block text-right text-sm text-ink/70"
+        />
       </div>
 
       <div role="group" className="flex flex-wrap gap-2" aria-label="Question ideas">
@@ -140,7 +141,6 @@ export function AskForm() {
         >
           {busy ? "Creating your link…" : wait > 0 ? `Create another in ${wait}s` : "Create my link"}
         </button>
-        {!user && !authError && <span className="text-sm text-haze">Connecting…</span>}
       </div>
 
       {slow && (
@@ -148,9 +148,9 @@ export function AskForm() {
           Waiting for your internet connection. Your link will be ready as soon as you&apos;re back online.
         </p>
       )}
-      {(error || authError) && (
+      {error && (
         <p role="alert" className="text-sm text-blush">
-          {error ?? authError}
+          {error}
         </p>
       )}
     </form>
