@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { describeWriteError } from "@/lib/errors";
 import type { Reply } from "@/lib/whisper";
 
@@ -59,24 +59,23 @@ export function Wall({
   const oldest = useRef<number | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const now = useSyncExternalStore(subscribeClock, readClock, () => 0);
-  // Deleting takes two taps, so a slip of the thumb doesn't remove an answer.
-  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
 
-  async function remove(replyId: string) {
-    if (confirmId !== replyId) {
-      setConfirmId(replyId);
+  const remove = useCallback(
+    async (replyId: string) => {
       setDeleteError(null);
-      return;
-    }
-    setConfirmId(null);
-    try {
-      const { deleteReply } = await import("@/lib/whisper");
-      await deleteReply(questionId, replyId);
-    } catch (err) {
-      setDeleteError(describeWriteError(err, "manage"));
-    }
-  }
+      // The slip is about to go, and the keyboard focus would go with it.
+      box.current?.focus({ preventScroll: true });
+      try {
+        const { deleteReply } = await import("@/lib/whisper");
+        await deleteReply(questionId, replyId);
+      } catch (err) {
+        setDeleteError(describeWriteError(err, "manage"));
+      }
+    },
+    [questionId],
+  );
 
   useEffect(() => {
     if (!loaded) return;
@@ -98,61 +97,95 @@ export function Wall({
     return <p className="text-haze">Loading answers…</p>;
   }
 
-  if (replies.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed border-haze/30 px-5 py-10 text-center text-haze">
-        {!open
-          ? "This question closed without any answers."
-          : isOwner
-            ? "No answers yet. Share your link and they'll appear here as they come in."
-            : "No answers yet. Yours can be the first."}
-      </p>
-    );
-  }
-
   return (
-    <>
+    <div ref={box} tabIndex={-1} className="focus:outline-none">
       {deleteError && (
         <p role="alert" className="mb-4 text-sm text-blush">
           The answer wasn&apos;t deleted. {deleteError}
         </p>
       )}
-      <ul className="columns-1 gap-5 sm:columns-2">
-        {replies.map((r) => {
-          const h = hash(r.id);
-          const tilt = ((h % 7) - 3) * 0.45;
-          const confirming = confirmId === r.id;
-          return (
-            <li
+      {replies.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-haze/30 px-5 py-10 text-center text-haze">
+          {!open
+            ? "This question closed without any answers."
+            : isOwner
+              ? "No answers yet. Share your link and they'll appear here as they come in."
+              : "No answers yet. Yours can be the first."}
+        </p>
+      ) : (
+        <ul className="columns-1 gap-5 sm:columns-2">
+          {replies.map((r) => (
+            <Slip
               key={r.id}
-              style={{ "--tilt": `${tilt}deg` } as React.CSSProperties}
-              className={`slip ${fresh.has(r.id) ? "slip-new" : ""} ${PAPERS[h % PAPERS.length]} group relative mb-5 break-inside-avoid rounded-sm px-5 pb-3 pt-4 text-ink shadow-[0_14px_30px_-16px_rgb(0_0_0/0.75)]`}
-            >
-              <p dir="auto" className="whitespace-pre-wrap break-words font-hand text-[1.65rem] font-medium leading-[1.15]">
-                {r.text}
-              </p>
-              <p className="mt-2 text-xs text-ink/70">
-                <time dateTime={r.createdAt?.toISOString()}>{timeAgo(r.createdAt, now)}</time>
-              </p>
-              {isOwner && (
-                <button
-                  type="button"
-                  onClick={() => remove(r.id)}
-                  onBlur={() => confirming && setConfirmId(null)}
-                  aria-label={confirming ? "Confirm: delete this answer" : "Delete this answer"}
-                  className={
-                    confirming
-                      ? "absolute right-2 top-1.5 rounded bg-ink px-2 py-0.5 text-xs font-bold text-paper"
-                      : "absolute right-2 top-1.5 rounded px-1.5 text-lg leading-none text-ink/60 hover:text-ink focus-visible:text-ink can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-visible:opacity-100"
-                  }
-                >
-                  {confirming ? "Delete?" : "×"}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </>
+              id={r.id}
+              text={r.text}
+              sentAt={r.createdAt?.toISOString()}
+              ago={timeAgo(r.createdAt, now)}
+              isNew={fresh.has(r.id)}
+              onDelete={isOwner ? remove : undefined}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
+
+/**
+ * One answer. Takes plain values, so memo can tell when nothing changed: a new
+ * answer or a tick of the clock then renders only the slips it affects.
+ */
+const Slip = memo(function Slip({
+  id,
+  text,
+  sentAt,
+  ago,
+  isNew,
+  onDelete,
+}: {
+  id: string;
+  text: string;
+  sentAt: string | undefined;
+  ago: string;
+  isNew: boolean;
+  onDelete: ((id: string) => void) | undefined;
+}) {
+  // Deleting takes two taps, so a slip of the thumb doesn't remove an answer.
+  const [confirming, setConfirming] = useState(false);
+  const h = hash(id);
+  const tilt = ((h % 7) - 3) * 0.45;
+  return (
+    <li
+      style={{ "--tilt": `${tilt}deg` } as React.CSSProperties}
+      className={`slip ${isNew ? "slip-new" : ""} ${PAPERS[h % PAPERS.length]} group relative mb-5 break-inside-avoid rounded-sm pb-3 pl-5 pt-4 ${onDelete ? "pr-10" : "pr-5"} text-ink shadow-[0_14px_30px_-16px_rgb(0_0_0/0.75)]`}
+    >
+      <p dir="auto" className="whitespace-pre-wrap break-words font-hand text-[1.65rem] font-medium leading-[1.15]">
+        {text}
+      </p>
+      <p className="mt-2 text-xs text-ink/70">
+        <time dateTime={sentAt}>{ago}</time>
+      </p>
+      {onDelete && (
+        <button
+          type="button"
+          onClick={() => {
+            setConfirming(!confirming);
+            if (confirming) onDelete(id);
+          }}
+          onBlur={() => setConfirming(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setConfirming(false);
+          }}
+          aria-label={confirming ? "Confirm: delete this answer" : "Delete this answer"}
+          className={
+            confirming
+              ? "absolute right-1.5 top-1.5 h-8 rounded bg-ink px-2.5 text-xs font-bold text-paper"
+              : "absolute right-1.5 top-1.5 size-8 rounded text-lg leading-none text-ink/70 hover:text-ink focus-visible:text-ink can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:focus-visible:opacity-100"
+          }
+        >
+          {confirming ? "Delete?" : "×"}
+        </button>
+      )}
+    </li>
+  );
+});
