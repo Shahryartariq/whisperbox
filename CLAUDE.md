@@ -16,7 +16,8 @@ Package manager: pnpm. Do not use npm or yarn, and do not commit a `package-lock
 - `pnpm build`: production build
 - `pnpm lint`: lint
 - `pnpm typecheck`: type-check
-- `pnpm test:rules`: Firestore rules tests
+- `pnpm test:unit`: unit tests, no emulator needed
+- `pnpm test:rules`: Firestore rules tests and integration tests of `src/lib/whisper.ts`
 - `pnpm test:e2e`: browser tests (Playwright)
 - `pnpm emulators`: start the Firebase emulators
 
