@@ -245,6 +245,33 @@ test("the button that deletes an answer is big enough and doesn't cover the text
   expect(text.x + text.width).toBeLessThanOrEqual(button.x);
 });
 
+test("a question page doesn't jump while its answers load", async ({ browser, request }) => {
+  const id = await otherQuestion(request, "Does this hold still?");
+  await addAnswers(request, id, 12);
+  const page = await (await browser.newContext({ viewport: { width: 412, height: 823 } })).newPage();
+  await page.addInitScript(() => {
+    const seen = { total: 0 };
+    Object.assign(window, { seen });
+    new PerformanceObserver((list) => {
+      for (const shift of list.getEntries()) seen.total += (shift as PerformanceEntry & { value: number }).value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.goto(`/q/${id}`);
+  await expect(page.getByRole("listitem")).toHaveCount(12);
+  await expect(answerBox(page)).toBeVisible();
+  const shifted = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) =>
+        // Two frames, so the last shift has been reported.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => resolve((window as unknown as { seen: { total: number } }).seen.total)),
+        ),
+      ),
+  );
+  // Google counts anything above 0.1 as a page that jumps.
+  expect(shifted).toBeLessThan(0.1);
+});
+
 test("a long list of questions starts with the newest ten, and counts keep up", async ({ page, browser, request }) => {
   const { id } = await ask(page, "The newest one?");
   const mine = await (await request.get(`${EMULATOR}/${DOCS}/questions/${id}`, { headers: ADMIN })).json();

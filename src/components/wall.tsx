@@ -94,7 +94,8 @@ export function Wall({
   }, [replies, loaded]);
 
   if (!loaded) {
-    return <p className="text-haze">Loading answers…</p>;
+    // A screen tall, so the answers don't push the footer away when they appear.
+    return <p className="min-h-screen text-haze">Loading answers…</p>;
   }
 
   return (

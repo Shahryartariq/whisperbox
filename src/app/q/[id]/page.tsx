@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/q/[id]">): Promis
 
 export default function QuestionPage({ params }: PageProps<"/q/[id]">) {
   return (
-    <Suspense fallback={<p className="text-haze">Loading question…</p>}>
+    <Suspense fallback={<p className="min-h-screen text-haze">Loading question…</p>}>
       <Question params={params} />
     </Suspense>
   );
