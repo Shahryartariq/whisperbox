@@ -1,57 +1,8 @@
-import { devices, expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
+import { addAnswers, addQuestion, ADMIN, ask, DOCS, EMULATOR } from "./helpers";
 
 // Flows that broke for real people: weak connections, touch screens, long or
 // right-to-left text, and busy walls. Runs against the emulators (`pnpm test:e2e`).
-
-const PROJECT = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "demo-whisperbox";
-const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
-const EMULATOR = "http://127.0.0.1:8080/v1";
-// The emulator treats this token as an administrator, so tests can add data
-// without waiting for the rate limits. It means nothing outside the emulator.
-const ADMIN = { Authorization: "Bearer owner" };
-
-async function ask(page: Page, text: string) {
-  await page.goto("/");
-  await page.getByLabel("Your question", { exact: true }).fill(text);
-  await page.getByRole("button", { name: "Create my link" }).click();
-  await expect(page.getByText("Your link is ready. Share it anywhere.")).toBeVisible();
-  const link = await page.getByLabel("Share link").inputValue();
-  return { link, id: link.split("/").pop()! };
-}
-
-async function addAnswers(request: APIRequestContext, id: string, count: number) {
-  const start = Date.now() - count * 60_000;
-  const res = await request.post(`${EMULATOR}/${DOCS}:commit`, {
-    headers: ADMIN,
-    data: {
-      writes: Array.from({ length: count }, (_, i) => ({
-        update: {
-          name: `${DOCS}/questions/${id}/replies/seed${i + 1}`,
-          fields: {
-            text: { stringValue: `Seeded answer ${i + 1}.` },
-            createdAt: { timestampValue: new Date(start + i * 60_000).toISOString() },
-          },
-        },
-      })),
-    },
-  });
-  expect(res.ok()).toBe(true);
-}
-
-async function addQuestion(request: APIRequestContext, id: string, text: string) {
-  const res = await request.patch(`${EMULATOR}/${DOCS}/questions/${id}`, {
-    headers: ADMIN,
-    data: {
-      fields: {
-        text: { stringValue: text },
-        ownerUid: { stringValue: "someone-else" },
-        open: { booleanValue: true },
-        createdAt: { timestampValue: new Date().toISOString() },
-      },
-    },
-  });
-  expect(res.ok()).toBe(true);
-}
 
 test("a question typed while the page is still loading is kept", async ({ page }) => {
   await page.route(/_next\/static\/.*\.js/, async (route) => {
@@ -125,11 +76,16 @@ test("on a touch screen the asker can see the button that deletes an answer", as
 test("a busy wall shows older answers, and deleting the question removes all of them", async ({ page, request }) => {
   const { id } = await ask(page, "What do 320 people think?");
   await addAnswers(request, id, 320);
-  await expect(page.getByText("300+ answers", { exact: true })).toBeVisible();
+  // The real number, although only the newest 60 are loaded.
+  await expect(page.getByText("320 answers", { exact: true })).toBeVisible();
+  await expect(page.getByText("Seeded answer 261.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Seeded answer 260.", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show older answers" }).click();
+  await expect(page.getByText("Seeded answer 141.", { exact: true })).toBeVisible();
   await expect(page.getByText("Seeded answer 1.", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Show older answers" }).click();
-  await expect(page.getByText("320 answers", { exact: true })).toBeVisible();
   await expect(page.getByText("Seeded answer 1.", { exact: true })).toBeVisible();
+  await expect(page.getByText("320 answers", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show older answers" })).toHaveCount(0);
 
   // The home page says which question has something to read.
