@@ -9,7 +9,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How do I read the answers to my question?",
-    a: "Open your question's page in the same browser you used to ask it. Answers appear there as they arrive, without reloading. The home page also lists every question you asked from that browser.",
+    a: "Open your question's page in the same browser you used to ask it. Answers appear there as they arrive, without reloading. The home page also lists every question you asked from that browser, with the number of answers.",
   },
   {
     q: "What if someone sends a mean answer?",

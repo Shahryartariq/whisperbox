@@ -14,6 +14,10 @@
 
 }
 
+/* Only devices with a real pointer. Touch screens (iPads too) never hover, so
+   nothing may be hidden until hover there. */
+@custom-variant can-hover (@media (hover: hover));
+
 @theme inline {
   --font-sans: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
   --font-hand: var(--font-caveat), "Comic Sans MS", cursive;

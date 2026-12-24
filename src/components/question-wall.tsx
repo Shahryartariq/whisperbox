@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { describeReadError } from "@/lib/errors";
+import { answersLabel } from "@/lib/labels";
 import { REPLY_PAGE } from "@/lib/limits";
 import { REPO_URL } from "@/lib/site";
 import { useAnonUser } from "@/lib/use-anon-user";
 import type { Question, Reply } from "@/lib/whisper";
+import { NoQuestion } from "./no-question";
 import { ReplyForm } from "./reply-form";
 import { SharePanel } from "./share-panel";
 import { Wall } from "./wall";
@@ -25,34 +27,66 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
   const [question, setQuestion] = useState<Question | null | undefined>(undefined);
   const [replies, setReplies] = useState<Reply[]>([]);
   const [repliesLoaded, setRepliesLoaded] = useState(false);
+  const [hasOlder, setHasOlder] = useState(false);
+  // How many answers to load, and whether a bigger batch is on its way.
+  const [max, setMax] = useState(REPLY_PAGE);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
 
   // Reading is public, so this doesn't wait for the anonymous sign-in:
   // answers still load when sign-in is slow or blocked.
   useEffect(() => {
     let cancelled = false;
-    let stop: (() => void)[] = [];
+    let stop = () => {};
     import("@/lib/whisper")
       .then((w) => {
         if (cancelled) return;
-        stop = [
-          w.watchQuestion(id, setQuestion, (e) => setError(describeReadError(e, "question"))),
-          w.watchReplies(
-            id,
-            (r) => {
-              setReplies(r);
-              setRepliesLoaded(true);
-            },
-            (e) => setError(describeReadError(e, "answers")),
-          ),
-        ];
+        stop = w.watchQuestion(
+          id,
+          setQuestion,
+          (e) => setError(describeReadError(e, "question")),
+          () => setUnreachable(true),
+        );
       })
       .catch(() => !cancelled && setError(describeReadError(null, "question")));
     return () => {
       cancelled = true;
-      stop.forEach((off) => off());
+      stop();
     };
   }, [id]);
+
+  // Separate from the question, because "Show older answers" restarts only this one.
+  useEffect(() => {
+    let cancelled = false;
+    let stop = () => {};
+    import("@/lib/whisper")
+      .then((w) => {
+        if (cancelled) return;
+        stop = w.watchReplies(
+          id,
+          max,
+          (r, older) => {
+            setReplies(r);
+            setHasOlder(older);
+            setRepliesLoaded(true);
+            setLoadingOlder(false);
+          },
+          (e) => {
+            setError(describeReadError(e, "answers"));
+            setLoadingOlder(false);
+          },
+        );
+      })
+      .catch(() => !cancelled && setError(describeReadError(null, "answers")));
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [id, max]);
+
+  // The server couldn't look the question up, and it turns out there isn't one.
+  if (question === null && !initialText) return <NoQuestion />;
 
   if (question === null) {
     return (
@@ -69,22 +103,24 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
   const isOwner = !!user && !!question && question.ownerUid === user.uid;
   const open = question?.open ?? true;
   const count = replies.length;
-  const countLabel = count >= REPLY_PAGE ? `${REPLY_PAGE}+ answers` : `${count} ${count === 1 ? "answer" : "answers"}`;
   // Until we know both the question and who this browser is, we can't tell the
   // asker from a visitor, so show neither the share panel nor the answer box.
   const deciding = !question || (!user && !authError);
 
   return (
     <article>
-      <h1 className="text-4xl font-extrabold leading-[1.02] tracking-tight [font-variation-settings:'wdth'_78] sm:text-6xl">
+      <h1
+        dir="auto"
+        className="whitespace-pre-line text-4xl font-extrabold leading-[1.02] tracking-tight wrap-anywhere [font-variation-settings:'wdth'_78] sm:text-6xl"
+      >
         {question?.text ?? (initialText || "Loading question…")}
       </h1>
       <p className="mt-3 text-haze">
-        {repliesLoaded ? countLabel : " "}
+        {repliesLoaded ? answersLabel(count, hasOlder) : " "}
         {repliesLoaded && question && !open && ". Closed to new answers."}
       </p>
 
-      <div className={deciding ? "mt-8 min-h-44" : "mt-8"}>
+      <div className={deciding && !unreachable ? "mt-8 min-h-44" : "mt-8"}>
         {deciding ? null : isOwner && question ? (
           <SharePanel question={question} isNew={isNew} />
         ) : !open ? (
@@ -99,6 +135,12 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
         ) : null}
       </div>
 
+      {unreachable && question === undefined && !error && (
+        <p role="status" className="mt-4 text-sm text-blush">
+          Can&apos;t reach Whisperbox right now. Check your internet connection. The answers will
+          appear here as soon as you&apos;re back online.
+        </p>
+      )}
       {(error || authError) && (
         <p role="alert" className="mt-4 text-sm text-blush">
           {error ?? `${authError} You can still read the answers.`}
@@ -106,9 +148,19 @@ export function QuestionWall({ id, initialText }: { id: string; initialText: str
       )}
 
       <section aria-label="Answers" className="mt-12">
-        <Wall questionId={id} replies={replies} loaded={repliesLoaded} isOwner={isOwner} />
-        {count >= REPLY_PAGE && (
-          <p className="mt-2 text-sm text-haze">Showing the latest {REPLY_PAGE} answers.</p>
+        <Wall questionId={id} replies={replies} loaded={repliesLoaded} isOwner={isOwner} open={open} />
+        {hasOlder && (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadingOlder(true);
+              setMax(max + REPLY_PAGE);
+            }}
+            disabled={loadingOlder}
+            className="mt-2 rounded-full border border-haze/40 px-5 py-2.5 font-semibold text-paper hover:border-blush disabled:opacity-50"
+          >
+            {loadingOlder ? "Loading older answers…" : "Show older answers"}
+          </button>
         )}
       </section>
 

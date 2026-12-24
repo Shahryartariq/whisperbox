@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Features
+- "Your questions" on the home page shows how many answers each question has.
+- "Show older answers" on walls with more than 300 answers. Before, the older ones couldn't be read or deleted.
+
+### Fixes
+- On a weak connection, a question no longer says "This question was deleted" when the database just can't be reached. The page says so and fills in once the connection is back.
+- A question typed while the home page is still loading is kept instead of being wiped or leaving the button stuck.
+- The button that deletes an answer is visible on iPads and other touch screens.
+- Long words no longer push the question page wider than a phone screen, and line breaks in a question are kept.
+- Urdu, Arabic and Hebrew text runs right to left. Link previews for scripts the image renderer can't draw use a general card instead of broken letters.
+- Deleting a question closes it first, so an answer sent at that moment isn't left behind in the database.
+- After deleting a question, Back no longer leads to it.
+- A closed question no longer invites people to be the first to answer, and its share panel says it's closed.
+- A wrong address says the page doesn't exist, instead of talking about a question.
+- The header fits on very narrow phones.
+
+### Privacy
+- The preview image of a question is cached for an hour instead of a week, so it goes soon after the question is deleted.
+- The privacy page says more exactly what the rate-limit record holds and how long previews last.
+
+### Performance
+- The site's own preview image is cached instead of being redrawn on every request.
+
 ## 1.0.0 (2026-11-13)
 
 First public release.

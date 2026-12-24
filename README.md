@@ -13,7 +13,7 @@ Ask a question, share the link, and read anonymous answers as they arrive. Nobod
 1. Write a question, for example "Who loves me?", and press **Create my link**.
 2. Share the link on WhatsApp, Instagram, or anywhere else.
 3. People open the link and answer. Their answers drop onto your wall in real time, with no names attached.
-4. From the browser that asked the question, you can close it to new answers, delete answers, or delete the whole question.
+4. From the browser that asked the question, you can close it to new answers, delete answers, or delete the whole question. The home page lists your questions with their number of answers.
 
 ![A wall of anonymous answers](docs/wall.png)
 

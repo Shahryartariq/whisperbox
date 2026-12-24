@@ -14,6 +14,6 @@ export const AUTHOR = { name: "Muhammad Shehryar", url: "https://github.com/Shah
 export const PAGE_DATES = {
   home: "2026-11-13",
   ideas: "2026-11-13",
-  privacy: "2026-11-13",
+  privacy: "2026-12-24",
   terms: "2026-11-13",
 } as const;
