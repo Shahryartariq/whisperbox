@@ -16,7 +16,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { customAlphabet } from "nanoid";
-import { firebase } from "./firebase";
+import { firestore } from "./firestore";
 import { ID_ALPHABET } from "./limits";
 
 const newId = customAlphabet(ID_ALPHABET, 8);
@@ -45,7 +45,7 @@ const toDate = (t: unknown) => (t ? (t as Timestamp).toDate() : null);
  * rules use to rate-limit question creation.
  */
 export async function createQuestion(uid: string, text: string): Promise<string> {
-  const { db } = firebase();
+  const db = firestore();
   const id = newId();
   const batch = writeBatch(db);
   batch.set(doc(db, "questions", id), {
@@ -61,7 +61,7 @@ export async function createQuestion(uid: string, text: string): Promise<string>
 
 /** Adds an anonymous reply. No user id is stored on the reply. */
 export async function addReply(uid: string, questionId: string, text: string) {
-  const { db } = firebase();
+  const db = firestore();
   const batch = writeBatch(db);
   batch.set(doc(collection(db, "questions", questionId, "replies")), {
     text: tidy(text),
@@ -86,7 +86,7 @@ export function watchQuestion(
   onError: (e: FirestoreError) => void,
   onUnreachable: () => void,
 ) {
-  const { db } = firebase();
+  const db = firestore();
   return onSnapshot(
     doc(db, "questions", id),
     CONFIRMED,
@@ -118,7 +118,7 @@ export function watchReplies(
   onData: (replies: Reply[], hasOlder: boolean) => void,
   onError: (e: FirestoreError) => void,
 ) {
-  const { db } = firebase();
+  const db = firestore();
   const q = query(
     collection(db, "questions", questionId, "replies"),
     orderBy("createdAt", "desc"),
@@ -143,7 +143,7 @@ export function watchReplies(
 
 /** How many answers a question has, without downloading them. */
 export async function countReplies(questionId: string) {
-  const { db } = firebase();
+  const db = firestore();
   const snap = await getCountFromServer(collection(db, "questions", questionId, "replies"));
   return snap.data().count;
 }
@@ -154,7 +154,7 @@ export function watchMyQuestions(
   onData: (qs: Question[]) => void,
   onError: (e: FirestoreError) => void,
 ) {
-  const { db } = firebase();
+  const db = firestore();
   return onSnapshot(
     query(collection(db, "questions"), where("ownerUid", "==", uid)),
     (snap) => {
@@ -176,12 +176,12 @@ export function watchMyQuestions(
 }
 
 export async function setQuestionOpen(id: string, open: boolean) {
-  const { db } = firebase();
+  const db = firestore();
   await updateDoc(doc(db, "questions", id), { open });
 }
 
 export async function deleteReply(questionId: string, replyId: string) {
-  const { db } = firebase();
+  const db = firestore();
   await deleteDoc(doc(db, "questions", questionId, "replies", replyId));
 }
 
@@ -191,7 +191,7 @@ export async function deleteReply(questionId: string, replyId: string) {
  * are read from the server, because the local cache may hold only some of them.
  */
 export async function deleteQuestion(id: string) {
-  const { db } = firebase();
+  const db = firestore();
   const replyList = collection(db, "questions", id, "replies");
   // Fails straight away when offline, before anything has changed.
   await getCountFromServer(replyList);
