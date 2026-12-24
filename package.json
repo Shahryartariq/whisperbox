@@ -12,7 +12,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-whisperbox",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-whisperbox-rules \"vitest run tests/rules\"",
+    "test:unit": "vitest run tests/unit",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-whisperbox-rules \"vitest run tests/rules tests/integration\"",
     "deploy:rules": "firebase deploy --only firestore:rules",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-whisperbox \"playwright test\""
   },

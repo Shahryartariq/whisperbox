@@ -12,17 +12,18 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentSnapshot,
   type FirestoreError,
   type Timestamp,
+  type WriteBatch,
 } from "firebase/firestore";
 import { customAlphabet } from "nanoid";
+import { wasRefused } from "./errors";
 import { firestore } from "./firestore";
 import { ID_ALPHABET } from "./limits";
+import { tidy } from "./text";
 
 const newId = customAlphabet(ID_ALPHABET, 8);
-
-/** Trims and stops walls of blank lines (three or more line breaks become two). */
-const tidy = (text: string) => text.trim().replace(/\n{3,}/g, "\n\n");
 
 export type Question = {
   id: string;
@@ -30,6 +31,8 @@ export type Question = {
   ownerUid: string;
   open: boolean;
   createdAt: Date | null;
+  /** The newest answer's id. Changes with every answer, so it says when to count again. */
+  lastReplyId: string | null;
 };
 
 export type Reply = {
@@ -40,6 +43,33 @@ export type Reply = {
 
 const toDate = (t: unknown) => (t ? (t as Timestamp).toDate() : null);
 
+function toQuestion(snap: DocumentSnapshot): Question {
+  const d = snap.data({ serverTimestamps: "estimate" })!;
+  return {
+    id: snap.id,
+    text: d.text,
+    ownerUid: d.ownerUid,
+    open: d.open,
+    createdAt: toDate(d.createdAt),
+    lastReplyId: d.lastReplyId ?? null,
+  };
+}
+
+/**
+ * The rules in this repository want each write to name the question or answer it
+ * adds. Rules are published by hand, separately from the app, and the ones before
+ * that refuse the extra field. So if a write is refused, try it once without.
+ * TODO: remove the second attempt once the new rules are live (see AUDIT.md, S1).
+ */
+async function commitNamed(build: (named: boolean) => WriteBatch) {
+  try {
+    await build(true).commit();
+  } catch (e) {
+    if (!wasRefused(e)) throw e;
+    await build(false).commit();
+  }
+}
+
 /**
  * Creates a question. The batch also stamps limits/{uid}, which the security
  * rules use to rate-limit question creation.
@@ -47,28 +77,37 @@ const toDate = (t: unknown) => (t ? (t as Timestamp).toDate() : null);
 export async function createQuestion(uid: string, text: string): Promise<string> {
   const db = firestore();
   const id = newId();
-  const batch = writeBatch(db);
-  batch.set(doc(db, "questions", id), {
-    text: tidy(text),
-    ownerUid: uid,
-    open: true,
-    createdAt: serverTimestamp(),
-  });
-  batch.set(doc(db, "limits", uid), { lastQuestionAt: serverTimestamp() }, { merge: true });
-  await batch.commit();
+  await commitNamed((named) =>
+    writeBatch(db)
+      .set(doc(db, "questions", id), {
+        text: tidy(text),
+        ownerUid: uid,
+        open: true,
+        createdAt: serverTimestamp(),
+      })
+      .set(
+        doc(db, "limits", uid),
+        { lastQuestionAt: serverTimestamp(), ...(named && { lastQuestionId: id }) },
+        { merge: true },
+      ),
+  );
   return id;
 }
 
-/** Adds an anonymous reply. No user id is stored on the reply. */
+/**
+ * Adds an anonymous reply. No user id is stored on the reply, and the reply's id
+ * is noted on the question, never next to the user id.
+ */
 export async function addReply(uid: string, questionId: string, text: string) {
   const db = firestore();
-  const batch = writeBatch(db);
-  batch.set(doc(collection(db, "questions", questionId, "replies")), {
-    text: tidy(text),
-    createdAt: serverTimestamp(),
+  const question = doc(db, "questions", questionId);
+  const reply = doc(collection(question, "replies"));
+  await commitNamed((named) => {
+    const batch = writeBatch(db)
+      .set(reply, { text: tidy(text), createdAt: serverTimestamp() })
+      .set(doc(db, "limits", uid), { lastReplyAt: serverTimestamp() }, { merge: true });
+    return named ? batch.update(question, { lastReplyId: reply.id }) : batch;
   });
-  batch.set(doc(db, "limits", uid), { lastReplyAt: serverTimestamp() }, { merge: true });
-  await batch.commit();
 }
 
 /**
@@ -95,14 +134,7 @@ export function watchQuestion(
         const unconfirmed = snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
         return unconfirmed ? onUnreachable() : onData(null);
       }
-      const d = snap.data({ serverTimestamps: "estimate" });
-      onData({
-        id: snap.id,
-        text: d.text,
-        ownerUid: d.ownerUid,
-        open: d.open,
-        createdAt: toDate(d.createdAt),
-      });
+      onData(toQuestion(snap));
     },
     onError,
   );
@@ -158,16 +190,7 @@ export function watchMyQuestions(
   return onSnapshot(
     query(collection(db, "questions"), where("ownerUid", "==", uid)),
     (snap) => {
-      const qs = snap.docs.map((s) => {
-        const d = s.data({ serverTimestamps: "estimate" });
-        return {
-          id: s.id,
-          text: d.text,
-          ownerUid: d.ownerUid,
-          open: d.open,
-          createdAt: toDate(d.createdAt),
-        };
-      });
+      const qs = snap.docs.map(toQuestion);
       qs.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
       onData(qs);
     },

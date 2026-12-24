@@ -6,6 +6,8 @@ rules_version = '2';
 // - Only the browser that created a question can close it, delete it or delete answers.
 // - Answers never store who wrote them.
 // - limits/{uid} is stamped in the same batch as each write and used to rate-limit.
+//   A new question's id is noted there. A new answer's id is noted on its question
+//   instead, because next to the uid it would say who wrote the answer.
 // Numbers here must match src/lib/limits.ts.
 
 service cloud.firestore {
@@ -41,13 +43,27 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.open == true
         && request.resource.data.createdAt == request.time
-        && limitsAfter().lastQuestionAt == request.time;
+        && limitsAfter().lastQuestionAt == request.time
+        && limitsAfter().lastQuestionId == questionId;
 
       // The owner can open or close it. Nothing else changes.
       allow update: if signedIn()
         && resource.data.ownerUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open'])
         && request.resource.data.open is bool;
+
+      // Anyone answering notes the id of the answer they add in the same batch.
+      allow update: if signedIn()
+        && resource.data.open == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastReplyId'])
+        && isNewReply(request.resource.data.lastReplyId);
+
+      function isNewReply(id) {
+        return id is string
+          && id.matches('^[A-Za-z0-9]{1,64}$')
+          && !exists(/databases/$(database)/documents/questions/$(questionId)/replies/$(id))
+          && existsAfter(/databases/$(database)/documents/questions/$(questionId)/replies/$(id));
+      }
 
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
 
@@ -65,7 +81,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['text', 'createdAt'])
           && validText(request.resource.data.text, 500)
           && request.resource.data.createdAt == request.time
-          && limitsAfter().lastReplyAt == request.time;
+          && limitsAfter().lastReplyAt == request.time
+          && getAfter(/databases/$(database)/documents/questions/$(questionId)).data.lastReplyId == replyId;
 
         allow update: if false;
 
@@ -80,17 +97,29 @@ service cloud.firestore {
 
       allow read: if signedIn() && request.auth.uid == uid;
 
+      // The id only ever comes with the time, so it can't be filled with anything else.
+      function namesQuestion() {
+        return request.resource.data.lastQuestionId is string
+          && request.resource.data.lastQuestionId.matches('^[2-9a-hjkmnp-z]{8}$')
+          && request.resource.data.lastQuestionAt == request.time;
+      }
+
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['lastQuestionAt', 'lastReplyAt'])
+        && request.resource.data.keys().hasOnly(['lastQuestionAt', 'lastQuestionId', 'lastReplyAt'])
         && stampedNow('lastQuestionAt')
-        && stampedNow('lastReplyAt');
+        && stampedNow('lastReplyAt')
+        && (!('lastQuestionId' in request.resource.data) || namesQuestion());
 
       // One question per 30 seconds, one answer per 10 seconds, per browser.
       allow update: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['lastQuestionAt', 'lastReplyAt'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastQuestionAt', 'lastReplyAt'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lastQuestionAt', 'lastQuestionId', 'lastReplyAt'])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastQuestionId'])
+          || namesQuestion()
+        )
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastQuestionAt'])
           || (request.resource.data.lastQuestionAt == request.time
