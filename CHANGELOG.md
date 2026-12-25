@@ -4,9 +4,14 @@
 
 ### Features
 - "Your questions" on the home page shows how many answers each question has.
-- "Show older answers" on walls with more than 300 answers. Before, the older ones couldn't be read or deleted.
+- "Show older answers" on walls with more than 60 answers. Before, only the newest 300 could be read or deleted. The wall shows how many answers there are in all.
+- "Your questions" starts with the newest ten and has a "Show all" button. The number of answers keeps up while the page is open.
 
 ### Fixes
+- Opening a link no longer creates an anonymous account. Only writing does, so a school or hostel network doesn't run out of new accounts because people read. If it does run out, the page says so instead of blaming the connection.
+- An answer or question made only of invisible characters can't be sent.
+- The browser asks before closing the page while something is still being sent.
+- "Try again" on the error page loads the page's data again.
 - On a weak connection, a question no longer says "This question was deleted" when the database just can't be reached. The page says so and fills in once the connection is back.
 - A question typed while the home page is still loading is kept instead of being wiped or leaving the button stuck.
 - The button that deletes an answer is visible on iPads and other touch screens.
@@ -18,11 +23,25 @@
 - A wrong address says the page doesn't exist, instead of talking about a question.
 - The header fits on very narrow phones.
 
+### Accessibility
+- The outline that marks keyboard focus is easy to see on light paper too.
+- Deleting a question or an answer keeps the keyboard focus in place, and Escape cancels.
+- Screen readers announce new answers, and no longer read the character count on every keystroke.
+- Placeholders, small notes and the border of the answer box have more contrast.
+- The button that deletes an answer is bigger and no longer covers the text.
+
+### Security
+- Each question and answer is tied to its own rate-limit record. The new rules in `firestore.rules` have to be published after the app is live.
+
 ### Privacy
 - The preview image of a question is cached for an hour instead of a week, so it goes soon after the question is deleted.
 - The privacy page says more exactly what the rate-limit record holds and how long previews last.
 
 ### Performance
+- A wall loads 60 answers at first instead of 300, which saves up to 240 database reads per visit.
+- The home page no longer downloads the database code for people who haven't asked anything.
+- A new answer no longer renders the whole wall again.
+- A question page no longer jumps while its answers load.
 - The site's own preview image is cached instead of being redrawn on every request.
 
 ## 1.0.0 (2026-11-13)

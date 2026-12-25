@@ -1,7 +1,7 @@
 "use client";
 
 // Shown only if the root layout itself fails, so it can't rely on globals.css.
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
   return (
     <html lang="en">
       <body
@@ -23,7 +23,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
           </p>
           <button
             type="button"
-            onClick={reset}
+            onClick={() => retry()}
             style={{
               background: "#f6a6cf",
               color: "#22183d",

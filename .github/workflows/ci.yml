@@ -31,6 +31,7 @@ jobs:
         run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm test:unit
       - run: pnpm build
 
   firebase:
@@ -57,7 +58,7 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
-      - name: Security rules tests
+      - name: Security rules and database code tests
         run: pnpm test:rules
       - name: Build against the emulators
         run: pnpm build

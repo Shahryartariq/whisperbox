@@ -6,11 +6,6 @@ import {
   initializeAuth,
   type Auth,
 } from "firebase/auth";
-import {
-  connectFirestoreEmulator,
-  getFirestore,
-  type Firestore,
-} from "firebase/firestore";
 
 export const useEmulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === "true";
 
@@ -21,11 +16,14 @@ export const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-type Clients = { app: FirebaseApp; auth: Auth; db: Firestore };
-let clients: Clients | null = null;
+let clients: { app: FirebaseApp; auth: Auth } | null = null;
 
-/** Lazily creates the Firebase clients (browser only). */
-export function firebase(): Clients {
+/**
+ * Lazily creates the Firebase app and its sign-in client (browser only). The
+ * database client is much bigger and lives in firestore.ts, so pages that don't
+ * read or write anything never download it.
+ */
+export function firebase() {
   if (clients) return clients;
 
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -34,13 +32,8 @@ export function firebase(): Clients {
   const auth = initializeAuth(app, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
   });
-  const db = getFirestore(app);
+  if (useEmulator) connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
 
-  if (useEmulator) {
-    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-    connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  }
-
-  clients = { app, auth, db };
+  clients = { app, auth };
   return clients;
 }

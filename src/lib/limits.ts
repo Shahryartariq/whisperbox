@@ -9,5 +9,8 @@ export const QUESTION_COOLDOWN_SECONDS = 30;
 export const ID_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 export const ID_PATTERN = /^[2-9a-hjkmnp-z]{8}$/;
 
-/** How many answers the wall loads at a time (newest first). */
-export const REPLY_PAGE = 300;
+/**
+ * How many answers a wall loads at first (newest first). Every answer loaded is a
+ * billed database read, for each visitor, so this stays small.
+ */
+export const REPLY_PAGE = 60;

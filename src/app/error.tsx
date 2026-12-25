@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-export default function Error({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function Error({ retry }: { error: unknown; retry: () => void }) {
   return (
     <div className="py-10">
       <h1 className="text-4xl font-extrabold">Something went wrong on this page.</h1>
@@ -12,7 +12,7 @@ export default function Error({ reset }: { error: Error & { digest?: string }; r
       <div className="mt-6 flex flex-wrap items-center gap-5">
         <button
           type="button"
-          onClick={reset}
+          onClick={() => retry()}
           className="rounded-full bg-blush px-6 py-3 font-bold text-ink hover:bg-blush-strong"
         >
           Try again

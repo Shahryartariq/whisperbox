@@ -30,9 +30,9 @@ Shared links get a preview image that shows the question:
 - **Next.js 16** (App Router, Cache Components) with **TypeScript** and **Tailwind CSS 4**
 - **Firebase**
   - **Cloud Firestore** for questions and answers, with live updates through `onSnapshot`
-  - **Anonymous Authentication**: every browser is signed in silently. Nobody types anything, but the browser that created a question can manage it.
+  - **Anonymous Authentication**: a browser is signed in silently when somebody starts writing. Nobody types anything, but the browser that created a question can manage it. People who only read get no account.
 - **Firestore security rules** do the protecting, because the app has no backend of its own
-- **Vitest** + `@firebase/rules-unit-testing` for the rules, **Playwright** for end-to-end tests, both against the Firebase emulators in GitHub Actions
+- **Vitest** for unit tests, and with `@firebase/rules-unit-testing` for the rules and the app's database code. **Playwright** for end-to-end tests. Everything that needs Firebase runs against the emulators, also in GitHub Actions
 
 ## How the data stays safe
 
@@ -41,7 +41,7 @@ All the rules live in [`firestore.rules`](firestore.rules) and are covered by [t
 - **Answers are anonymous.** An answer stores only its text and time. No user ID, IP address, or device info.
 - **Only the asker can manage a question.** Closing it, deleting answers, and deleting the question all check that the request comes from the browser that created it.
 - **Nothing can be edited after posting.** Answers can't be changed, and a question's text can't either.
-- **Rate limits.** One question every 30 seconds and one answer every 10 seconds per browser. Each write stamps a private `limits/{uid}` document in the same batch, and the rules reject a write that comes too soon.
+- **Rate limits.** One question every 30 seconds and one answer every 10 seconds per browser. Each write stamps a private `limits/{uid}` document in the same batch, and the rules reject a write that comes too soon. Each write also names the one question or answer it adds. For an answer that name is kept on the question, not next to the browser's ID, so it never says who wrote it.
 - **Input checks.** Questions are 3–200 characters, answers 1–500, and unknown fields are rejected.
 
 ## Production setup
@@ -52,7 +52,7 @@ All the rules live in [`firestore.rules`](firestore.rules) and are covered by [t
 - **Error handling:** friendly error and not-found pages, messages that say what went wrong (too fast, offline, service busy), countdowns for the rate limits, and sends that wait for the connection to return.
 - **Analytics:** Vercel Web Analytics, which uses no cookies.
 - **Performance:** fonts self-hosted through `next/font` (headline font preloaded), Firebase loaded on demand after first paint, server functions in Mumbai next to the database.
-- **Lighthouse (mobile, local production build):** Performance 93–99, Accessibility 100, Best Practices 96, SEO 100.
+- **Lighthouse (mobile, local production build):** Performance 100, Accessibility 100, Best Practices 96, SEO 100 for the home page. A question page with 300 answers gets 58 for performance, because it needs the database code before it can show them.
 - **CI:** dependency audit, lint, typecheck, build, security-rules tests and end-to-end tests on every push. Releases are published with the **Release** workflow (Actions tab), which tags the version in `package.json` and uses its notes from the changelog.
 - **Security policy:** see [SECURITY.md](SECURITY.md).
 - Optional env vars: `GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` for Search Console and Bing Webmaster Tools.
@@ -79,7 +79,8 @@ pnpm dev         # terminal 2: http://localhost:3000
 
 ```bash
 pnpm lint && pnpm typecheck
-pnpm test:rules    # security rules against the Firestore emulator
+pnpm test:unit     # text, limits, messages and server lookups (no Firebase needed)
+pnpm test:rules    # security rules and the app's database code against the Firestore emulator
 pnpm build && pnpm test:e2e   # full flow in two browsers (build with the emulator setting on)
 ```
 
@@ -106,7 +107,8 @@ src/components/                     Ask form, reply form, share panel, answer wa
 src/lib/whisper.ts                  All Firestore reads and writes
 src/lib/limits.ts                   Length and rate limits (mirrored in firestore.rules)
 firestore.rules                     Security rules
-tests/                              Rules tests (Vitest) and end-to-end tests (Playwright)
+tests/                              Unit, integration and rules tests (Vitest), end-to-end tests (Playwright)
+AUDIT.md                            Findings of the December 2026 audit and what happened to each
 ```
 
 ## Ideas for later

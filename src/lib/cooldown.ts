@@ -16,7 +16,7 @@ export function markSent(kind: Kind) {
   listeners.forEach((l) => l());
 }
 
-function secondsLeft(kind: Kind, seconds: number) {
+export function secondsLeft(kind: Kind, seconds: number) {
   try {
     const last = Number(localStorage.getItem(KEY[kind]));
     if (!last) return 0;

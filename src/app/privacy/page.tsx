@@ -30,18 +30,19 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Rate limits:</strong> for each browser, the time of its last question and last
-          answer, to stop spam. Other visitors, including the person who asked, can&apos;t read this
-          record. It doesn&apos;t say which question or answer it belongs to, but the time is exact,
-          so whoever runs the database could match it to that browser&apos;s latest answer.
+          answer, and which question it asked last, to stop spam. Other visitors, including the person
+          who asked, can&apos;t read this record. It doesn&apos;t say which answer it belongs to, but
+          the time is exact, so whoever runs the database could match it to that browser&apos;s latest
+          answer.
         </li>
       </ul>
 
       <h2>Your browser&apos;s anonymous ID</h2>
       <p>
-        When you open Whisperbox, Firebase Authentication gives your browser a random anonymous ID and
-        keeps it in your browser&apos;s storage. It isn&apos;t linked to your name, email or phone. If
-        you clear your browser data you get a new ID, and you can no longer manage questions you asked
-        before.
+        When you start writing a question or an answer, Firebase Authentication gives your browser a
+        random anonymous ID and keeps it in your browser&apos;s storage. Only reading doesn&apos;t
+        create one. The ID isn&apos;t linked to your name, email or phone. If you clear your browser
+        data you get a new ID, and you can no longer manage questions you asked before.
       </p>
 
       <h2>Who can see what</h2>
