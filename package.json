@@ -36,7 +36,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.2",
-    "firebase-tools": "^15.40.0",
+    "firebase-tools": "^16.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
